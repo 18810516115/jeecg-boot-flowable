@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.flowable.mapper.FlowFormMapper">
+
+    <select id="selectByDefineId" resultType="org.jeecg.modules.flowable.entity.FlowForm">
+        SELECT f.* FROM flow_form f
+        LEFT JOIN flow_form_binding b ON f.id = b.form_code
+        <where>
+            <if test="defineId != null and defineId != ''">
+                and b.process_def_id = #{defineId}
+            </if>
+        </where>
+    </select>
+
+</mapper>
