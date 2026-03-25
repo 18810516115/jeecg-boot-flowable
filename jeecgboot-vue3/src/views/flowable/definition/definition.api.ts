@@ -1,7 +1,8 @@
 import { defHttp } from '/@/utils/http/axios';
 
 enum Api {
-  deploy = '/flowable/definition/save',
+  //deploy = '/flowable/definition/save',
+  deploy = '/flowable/model/create',
   list = '/flowable/definition/list',
   bpmnXml = '/flowable/definition/bpmnXml',
   suspend = '/flowable/definition/suspend',

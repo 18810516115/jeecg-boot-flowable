@@ -8,6 +8,7 @@ import org.jeecg.common.api.dto.OnlineAuthDTO;
 import org.jeecg.common.api.dto.PushMessageDTO;
 import org.jeecg.common.api.dto.message.*;
 import org.jeecg.common.api.vo.flowable.SysCategoryVo;
+import org.jeecg.common.api.vo.flowable.SysDeptVo;
 import org.jeecg.common.api.vo.flowable.SysRoleVo;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.common.constant.ServiceNameConstants;
@@ -929,6 +930,13 @@ public interface ISysBaseAPI extends CommonAPI {
      */
     @GetMapping("/sys/api/getAllUser")
     List<SysUserVo> getAllUser();
+
+    /**
+     * 所有部门
+     * @return
+     */
+    @GetMapping("/sys/api/getAllDept")
+    List<SysDeptVo> getAllDept();
 
     /**
      * 通过角色id获取用户

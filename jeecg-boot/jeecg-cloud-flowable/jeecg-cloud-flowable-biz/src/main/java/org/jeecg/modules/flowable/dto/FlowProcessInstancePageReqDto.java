@@ -7,7 +7,7 @@ import lombok.Data;
 @Data
 public class FlowProcessInstancePageReqDto {
 
-    @Schema(description = "流程名称", example = "芋道")
+    @Schema(description = "流程名称", example = "maoxy")
     private String name;
 
     @Schema(description = "流程定义的标识", example = "2048")

@@ -1,5 +1,6 @@
 package org.jeecg.modules.flowable.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -9,7 +10,9 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.SecurityUtils;
 import org.flowable.bpmn.model.*;
+import org.flowable.common.engine.impl.db.SuspensionState;
 import org.flowable.engine.repository.Deployment;
+import org.flowable.engine.repository.Model;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.flowable.engine.repository.ProcessDefinitionQuery;
 import org.flowable.engine.runtime.ProcessInstance;
@@ -20,6 +23,7 @@ import org.jeecg.common.api.vo.Result;
 import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.common.system.vo.LoginUser;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
+import org.jeecg.modules.flowable.constants.BpmnModelConstants;
 import org.jeecg.modules.flowable.constants.ProcessConstants;
 import org.jeecg.modules.flowable.dto.*;
 import org.jeecg.modules.flowable.entity.FlowForm;
@@ -32,6 +36,7 @@ import org.jeecg.modules.flowable.service.IFlowDefinitionService;
 import org.jeecg.modules.flowable.service.IFlowTaskService;
 import org.jeecg.modules.flowable.utils.FindNextNodeUtil;
 import org.jeecg.modules.flowable.utils.FlowableUtils;
+import org.jeecg.modules.flowable.vo.model.BpmModelMetaInfoVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -41,6 +46,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static java.util.Collections.emptyList;
+import static org.jeecg.modules.flowable.utils.CollectionUtils.addIfNotNull;
 
 /**
  * 流程定义管理服务实现
@@ -79,8 +87,11 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         if (StrUtil.isNotBlank(flowProcDefDto.getCategory())){
             query.processDefinitionCategory(flowProcDefDto.getCategory());
         }
-        if (flowProcDefDto.getSuspensionState() == 1){
+        if (flowProcDefDto.getSuspensionState() == SuspensionState.ACTIVE.getStateCode()){
             query.active();
+        }
+        else if (flowProcDefDto.getSuspensionState() == SuspensionState.SUSPENDED.getStateCode()){
+            query.suspended();
         }
 
         // 获取总数
@@ -96,6 +107,7 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
             Deployment deployment = repositoryService.createDeploymentQuery().deploymentId(deploymentId).singleResult();
             FlowProcDefDto reProcDef = new FlowProcDefDto();
             BeanUtils.copyProperties(processDefinition, reProcDef);
+            reProcDef.setFlowKey(processDefinition.getKey());
             // 流程定义时间
             reProcDef.setDeploymentTime(deployment.getDeploymentTime());
             FlowForm flowForm = flowDeployFormMapper.selectFlowDeployFormByDeployId(reProcDef.getDeploymentId());
@@ -662,4 +674,95 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         return sysuserlist;
     }
 
+    @Override
+    public List<Deployment> getDeploymentList(Set<String> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return emptyList();
+        }
+        List<Deployment> list = new ArrayList<>(ids.size());
+        for (String id : ids) {
+            addIfNotNull(list, getDeployment(id));
+        }
+        return list;
+    }
+
+    @Override
+    public Deployment getDeployment(String id) {
+        if (StrUtil.isEmpty(id)) {
+            return null;
+        }
+        return repositoryService.createDeploymentQuery().deploymentId(id).singleResult();
+    }
+
+    @Override
+    public List<ProcessDefinition> getProcessDefinitionListByDeploymentIds(Set<String> deploymentIds) {
+        if (CollUtil.isEmpty(deploymentIds)) {
+            return emptyList();
+        }
+        return repositoryService.createProcessDefinitionQuery().deploymentIds(deploymentIds).list();
+    }
+
+    @Override
+    public void updateProcessDefinitionState(String id, Integer state) {
+        ProcessDefinition processDefinition = repositoryService.getProcessDefinition(id);
+        if (processDefinition == null) {
+            throw new JeecgBootException("流程定义不存在");
+        }
+
+        // 激活
+        if (Objects.equals(SuspensionState.ACTIVE.getStateCode(), state)) {
+            if (processDefinition.isSuspended()) {
+                repositoryService.activateProcessDefinitionById(id, false, null);
+            }
+            return;
+        }
+        // 挂起
+        if (Objects.equals(SuspensionState.SUSPENDED.getStateCode(), state)) {
+            // suspendProcessInstances = false，进行中的任务，不进行挂起。
+            // 原因：只要新的流程不允许发起即可，老流程继续可以执行。
+            if (!processDefinition.isSuspended()) {
+                repositoryService.suspendProcessDefinitionById(id, false, null);
+            }
+            return;
+        }
+        log.error("[updateProcessDefinitionState][流程定义({}) 修改未知状态({})]", id, state);
+    }
+
+    @Override
+    public ProcessDefinition getProcessDefinitionByDeploymentId(String deploymentId) {
+        if (StrUtil.isEmpty(deploymentId)) {
+            return null;
+        }
+        return repositoryService.createProcessDefinitionQuery().deploymentId(deploymentId).singleResult();
+    }
+
+    @Override
+    public String createProcessDefinition(Model model, BpmModelMetaInfoVO modelMetaInfo, byte[] bpmnBytes) {
+        // 创建 Deployment 部署
+        Deployment deploy = repositoryService.createDeployment()
+                .key(model.getKey()).name(model.getName()).category(model.getCategory())
+                .addBytes(model.getKey() + BpmnModelConstants.BPMN_FILE_SUFFIX, bpmnBytes)
+                .disableSchemaValidation() // 禁用 XML Schema 验证，因为有自定义的属性
+                .deploy();
+
+        // 设置 ProcessDefinition 的 category 分类
+        ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+                .deploymentId(deploy.getId()).singleResult();
+        repositoryService.setProcessDefinitionCategory(definition.getId(), model.getCategory());
+        // 注意 1，ProcessDefinition 的 key 和 name 是通过 BPMN 中的 <bpmn2:process /> 的 id 和 name 决定
+        // 注意 2，目前该项目的设计上，需要保证 Model、Deployment、ProcessDefinition 使用相同的 key，保证关联性。
+        // 否则，会导致 ProcessDefinition 的分页无法查询到。
+        if (!Objects.equals(definition.getKey(), model.getKey())) {
+            throw new JeecgBootException("流程定义的标识期望是("+ model.getKey() +")，当前是(" + definition.getKey() + ")，请修改 BPMN 流程图");
+        }
+        if (!Objects.equals(definition.getName(), model.getName())) {
+            throw new JeecgBootException("流程定义的名字期望是("+ model.getName() +")，当前是("+ definition.getName() +")，请修改 BPMN 流程图");
+        }
+        return definition.getId();
+    }
+
+    @Override
+    public ProcessDefinition getProcessDefinition(String id) {
+        return repositoryService.getProcessDefinition(id);
+    }
 }

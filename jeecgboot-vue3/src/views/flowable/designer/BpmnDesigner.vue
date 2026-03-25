@@ -213,7 +213,7 @@
       const category = getProcessCategory();
       console.log('[BpmnDesigner] save model:',{ name, category, bpmnXml: xml });
 
-      await deployProcess({ name, category, bpmnXml: xml });
+      await deployProcess({ name, category, bpmnXml: xml, key: "K20260325105202" });
       message.success('保存成功');
     } catch (e: any) {
       message.error('保存失败: ' + (e.message || e));

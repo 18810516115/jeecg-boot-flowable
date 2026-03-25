@@ -12,6 +12,7 @@ import org.jeecg.common.api.dto.OnlineAuthDTO;
 import org.jeecg.common.api.dto.PushMessageDTO;
 import org.jeecg.common.api.dto.message.*;
 import org.jeecg.common.api.vo.flowable.SysCategoryVo;
+import org.jeecg.common.api.vo.flowable.SysDeptVo;
 import org.jeecg.common.api.vo.flowable.SysRoleVo;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.common.api.vo.Result;
@@ -19,14 +20,12 @@ import org.jeecg.common.constant.enums.DySmsEnum;
 import org.jeecg.common.constant.enums.EmailTemplateEnum;
 import org.jeecg.common.desensitization.util.SensitiveInfoUtil;
 import org.jeecg.common.system.vo.*;
+import org.jeecg.modules.system.entity.SysDepart;
 import org.jeecg.modules.system.entity.SysRole;
 import org.jeecg.modules.system.entity.SysUser;
 import org.jeecg.modules.system.entity.SysUserRole;
 import org.jeecg.modules.system.mapper.SysRoleMapper;
-import org.jeecg.modules.system.service.ISysDictService;
-import org.jeecg.modules.system.service.ISysRoleService;
-import org.jeecg.modules.system.service.ISysUserRoleService;
-import org.jeecg.modules.system.service.ISysUserService;
+import org.jeecg.modules.system.service.*;
 import org.jeecg.modules.system.service.impl.SysBaseApiImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,7 +51,8 @@ public class SystemApiController {
     private SysBaseApiImpl sysBaseApi;
     @Autowired
     private ISysUserService sysUserService;
-
+    @Autowired
+    private ISysDepartService sysDepartService;
     @Autowired
     private ISysRoleService sysRoleService;
 
@@ -1181,6 +1181,17 @@ public class SystemApiController {
     };
 
     /**
+     * 所有部门
+     * @return
+     */
+    @GetMapping("/getAllDept")
+    List<SysDeptVo> getAllDept(){
+        List<SysDepart> list = sysDepartService.list();
+        List<SysDeptVo> deptList = list.stream().map(o -> BeanUtil.copyProperties(o, SysDeptVo.class)).collect(Collectors.toList());
+        return deptList;
+    };
+
+    /**
      * 通过角色id获取用户
      * @return
      */
@@ -1244,7 +1255,7 @@ public class SystemApiController {
         List<DictModel> dictItems = sysDictService.queryDictItemsByCode("bpm_process_type"); //获取流程分类的数据字典
         for(DictModel dictModel: dictItems){
             SysCategoryVo category = new SysCategoryVo();
-            category.setId(dictModel.getValue());
+            category.setCode(dictModel.getValue());
             category.setName(dictModel.getText());
             sysCategories.add(category);
         }

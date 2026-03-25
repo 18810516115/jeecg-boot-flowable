@@ -15,7 +15,7 @@ public class SysCategoryVo {
     /**
      * id
      */
-    private String id;
+    private String code;
 
     /**
      * 分类名称

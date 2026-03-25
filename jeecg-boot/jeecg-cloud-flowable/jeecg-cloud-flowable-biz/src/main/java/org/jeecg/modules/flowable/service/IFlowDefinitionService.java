@@ -3,10 +3,20 @@ package org.jeecg.modules.flowable.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.flowable.bpmn.model.BpmnModel;
+import org.flowable.engine.repository.Deployment;
+import org.flowable.engine.repository.Model;
+import org.flowable.engine.repository.ProcessDefinition;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.modules.flowable.dto.*;
+import org.jeecg.modules.flowable.entity.FlowForm;
+import org.jeecg.modules.flowable.vo.model.BpmModelMetaInfoVO;
+
 import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+
+import static org.jeecg.modules.flowable.utils.CollectionUtils.convertMap;
 
 /**
  * 流程定义管理服务接口
@@ -93,4 +103,72 @@ public interface IFlowDefinitionService {
      * @return
      */
     String startProcessInstanceByKey(String procDefKey, Map<String, Object> variables);
+
+    /**
+     * 获得 ids 对应的 Deployment Map
+     *
+     * @param ids 部署编号的数组
+     * @return 流程部署 Map
+     */
+    default Map<String, Deployment> getDeploymentMap(Set<String> ids) {
+        return convertMap(getDeploymentList(ids), Deployment::getId);
+    }
+
+    /**
+     * 获得 ids 对应的 Deployment 数组
+     *
+     * @param ids 部署编号的数组
+     * @return 流程部署的数组
+     */
+    List<Deployment> getDeploymentList(Set<String> ids);
+
+    /**
+     * 获得 id 对应的 Deployment
+     *
+     * @param id 部署编号
+     * @return 流程部署
+     */
+    Deployment getDeployment(String id);
+
+    /**
+     * 获得 deploymentIds 对应的 ProcessDefinition 数组
+     *
+     * @param deploymentIds 部署编号的数组
+     * @return 流程定义的数组
+     */
+    List<ProcessDefinition> getProcessDefinitionListByDeploymentIds(Set<String> deploymentIds);
+
+    /**
+     * 更新流程定义状态
+     *
+     * @param id 流程定义的编号
+     * @param state 状态
+     */
+    void updateProcessDefinitionState(String id, Integer state);
+
+    /**
+     * 获得 deploymentId 对应的 ProcessDefinition
+     *
+     * @param deploymentId 部署编号
+     * @return 流程定义
+     */
+    ProcessDefinition getProcessDefinitionByDeploymentId(String deploymentId);
+
+    /**
+     * 基于流程模型，创建流程定义
+     *
+     * @param model 流程模型
+     * @param modelMetaInfo 流程模型元信息
+     * @param bpmnBytes BPMN XML 字节数组
+     * @return 流程编号
+     */
+    String createProcessDefinition(Model model, BpmModelMetaInfoVO modelMetaInfo, byte[] bpmnBytes);
+
+    /**
+     * 获得流程定义编号对应的 ProcessDefinition
+     *
+     * @param id 流程定义编号
+     * @return 流程定义
+     */
+    ProcessDefinition getProcessDefinition(String id);
 }

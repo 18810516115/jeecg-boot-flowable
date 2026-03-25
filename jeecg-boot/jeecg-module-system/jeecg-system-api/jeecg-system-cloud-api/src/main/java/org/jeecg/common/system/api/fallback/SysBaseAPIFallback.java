@@ -9,6 +9,7 @@ import org.jeecg.common.api.dto.OnlineAuthDTO;
 import org.jeecg.common.api.dto.PushMessageDTO;
 import org.jeecg.common.api.dto.message.*;
 import org.jeecg.common.api.vo.flowable.SysCategoryVo;
+import org.jeecg.common.api.vo.flowable.SysDeptVo;
 import org.jeecg.common.api.vo.flowable.SysRoleVo;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.common.constant.enums.DySmsEnum;
@@ -539,6 +540,11 @@ public class SysBaseAPIFallback implements ISysBaseAPI {
 
     @Override
     public List<SysUserVo> getAllUser() {
+        return null;
+    };
+
+    @Override
+    public List<SysDeptVo> getAllDept() {
         return null;
     };
 

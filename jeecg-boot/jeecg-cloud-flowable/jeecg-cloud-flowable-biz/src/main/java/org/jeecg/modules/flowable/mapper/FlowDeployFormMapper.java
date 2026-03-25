@@ -1,10 +1,6 @@
 package org.jeecg.modules.flowable.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import org.apache.ibatis.annotations.Param;
-import java.util.List;
-import org.apache.ibatis.annotations.Param;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.jeecg.modules.flowable.entity.FlowDeployForm;
 import org.jeecg.modules.flowable.entity.FlowForm;
 
