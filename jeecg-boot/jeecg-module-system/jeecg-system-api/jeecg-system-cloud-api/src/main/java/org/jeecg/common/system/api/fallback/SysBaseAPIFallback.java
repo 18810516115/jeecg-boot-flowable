@@ -577,4 +577,9 @@ public class SysBaseAPIFallback implements ISysBaseAPI {
     public String getBaseUrl() {
         return null;
     };
+
+    @Override
+    public SysDeptVo getDeptById(String departId){
+        return null;
+    };
 }

@@ -52,4 +52,20 @@ public class FlowTaskVo {
 
     @Schema(description = "审批组")
     private List<String> candidateGroups;
+
+    @Schema(description = "下一个网关是否是同意拒绝通用网关")
+    private boolean approved; //网关条件是${approved}或${!approved}
+
+    //加签相关数据
+    @Schema(description = "加签用户")
+    private String addSignUsers;
+
+    @Schema(description = "加签类型")
+    private String addSignType; //前加签0，后加签1，多实例加签2
+
+    @Schema(description = "目标活动节点id，当跳转或退回或加签减签时使用")
+    private String targetActId;
+
+    @Schema(description = "目标活动节点名称，当跳转或退回或加签减签时使用")
+    private String targetActName;
 }

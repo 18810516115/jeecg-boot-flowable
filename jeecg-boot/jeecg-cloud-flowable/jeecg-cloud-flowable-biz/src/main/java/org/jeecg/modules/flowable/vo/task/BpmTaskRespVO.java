@@ -13,6 +13,7 @@ import java.util.Map;
 
 @Schema(description = "管理后台 - 流程任务 Response VO")
 @Data
+@Accessors(chain = true)
 public class BpmTaskRespVO {
 
     @Schema(description = "任务编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "1024")
@@ -38,7 +39,7 @@ public class BpmTaskRespVO {
 
     @Schema(description = "任务负责人编号", requiredMode = Schema.RequiredMode.NOT_REQUIRED, example = "2048")
     @JsonIgnore // 不返回，只是方便后续读取，赋值给 ownerUser
-    private Long owner;
+    private String owner;
     /**
      * 负责人的用户信息
      */
@@ -46,7 +47,7 @@ public class BpmTaskRespVO {
 
     @Schema(description = "任务分配人编号", requiredMode = Schema.RequiredMode.NOT_REQUIRED, example = "2048")
     @JsonIgnore // 不返回，只是方便后续读取，赋值给 assigneeUser
-    private Long assignee;
+    private String assignee;
     /**
      * 审核的用户信息
      */
@@ -68,7 +69,7 @@ public class BpmTaskRespVO {
     private List<BpmTaskRespVO> children; // 由加签生成，包含多层子任务
 
     @Schema(description = "表单编号", example = "1024")
-    private Long formId;
+    private String formId;
     @Schema(description = "表单名字", example = "请假表单")
     private String formName;
     @Schema(description = "表单的配置，JSON 字符串")

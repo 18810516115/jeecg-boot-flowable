@@ -1,28 +1,64 @@
 package org.jeecg.modules.flowable.service.impl;
 
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.collection.ListUtil;
+import cn.hutool.core.convert.Convert;
+import cn.hutool.core.lang.Assert;
+import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.shiro.SecurityUtils;
+import org.flowable.bpmn.constants.BpmnXMLConstants;
+import org.flowable.bpmn.model.*;
 import org.flowable.common.engine.api.FlowableObjectNotFoundException;
+import org.flowable.common.engine.impl.db.SuspensionState;
+import org.flowable.engine.history.HistoricActivityInstance;
 import org.flowable.engine.history.HistoricProcessInstance;
 import org.flowable.engine.history.HistoricProcessInstanceQuery;
+import org.flowable.engine.repository.ProcessDefinition;
+import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.task.api.Task;
+import org.flowable.task.api.history.HistoricTaskInstance;
+import org.jeecg.common.api.vo.flowable.SysDeptVo;
+import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.common.exception.JeecgBootException;
+import org.jeecg.common.system.api.ISysBaseAPI;
 import org.jeecg.common.system.vo.LoginUser;
+import org.jeecg.modules.flowable.constants.BpmnModelConstants;
+import org.jeecg.modules.flowable.convert.BpmProcessInstanceConvert;
 import org.jeecg.modules.flowable.dto.FlowProcessInstancePageReqDto;
+import org.jeecg.modules.flowable.dto.FlowStartDeptRespDTO;
+import org.jeecg.modules.flowable.dto.FlowStartUserRespDTO;
 import org.jeecg.modules.flowable.enums.FlowVariableConstants;
+import org.jeecg.modules.flowable.enums.definition.BpmSimpleModelNodeTypeEnum;
+import org.jeecg.modules.flowable.enums.task.BpmProcessInstanceStatusEnum;
+import org.jeecg.modules.flowable.enums.task.BpmReasonEnum;
+import org.jeecg.modules.flowable.enums.task.BpmTaskStatusEnum;
 import org.jeecg.modules.flowable.fatory.FlowServiceFactory;
 import org.jeecg.modules.flowable.service.IFlowInstanceService;
-import org.jeecg.modules.flowable.vo.FlowTaskVo;
+import org.jeecg.modules.flowable.service.IFlowTaskService;
+import org.jeecg.modules.flowable.utils.*;
+import org.jeecg.modules.flowable.vo.instance.*;
+import org.jeecg.modules.flowable.vo.model.simple.BpmSimpleModelNodeVO;
+import org.jeecg.modules.flowable.vo.task.BpmTaskRespVO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.*;
+import org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailRespVO.ActivityNodeTask;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import cn.hutool.core.util.ArrayUtil;
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
+import static org.flowable.bpmn.constants.BpmnXMLConstants.*;
+import static org.flowable.bpmn.constants.BpmnXMLConstants.ELEMENT_CALL_ACTIVITY;
+import static org.jeecg.modules.flowable.constants.BpmnModelConstants.START_USER_NODE_ID;
+import static org.jeecg.modules.flowable.utils.BpmnModelUtils.parseNodeType;
+import static org.jeecg.modules.flowable.utils.CollectionUtils.*;
+import static org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailRespVO.ActivityNode;
 
 /**
  * <p>工作流流程实例管理<p>
@@ -33,7 +69,16 @@ import cn.hutool.core.util.ArrayUtil;
 @Service
 @Slf4j
 public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlowInstanceService {
+    @Autowired
+    private IFlowTaskService flowTaskService;
 
+    @Autowired
+    private ISysBaseAPI sysBaseAPI;
+
+    @Override
+    public List<Task> queryListByInstanceId(String instanceId) {
+        return taskService.createTaskQuery().processInstanceId(instanceId).active().list();
+    }
 
     /**
      * 激活或挂起流程实例
@@ -43,13 +88,12 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
      */
     @Override
     public void updateState(Integer state, String instanceId) {
-
         // 激活
-        if (state == 1) {
+        if (state == SuspensionState.ACTIVE.getStateCode()) {
             runtimeService.activateProcessInstanceById(instanceId);
         }
         // 挂起
-        if (state == 2) {
+        if (state == SuspensionState.SUSPENDED.getStateCode()) {
             runtimeService.suspendProcessInstanceById(instanceId);
         }
     }
@@ -152,6 +196,71 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         Page<HistoricProcessInstance> page = new Page<>(pageNo, pageSize, processInstanceCount);
         page.setRecords(processInstanceList);
         return page;
+    }
+
+    @Override
+    public HistoricProcessInstance getHistoricProcessInstance(String id) {
+        return historyService.createHistoricProcessInstanceQuery().processInstanceId(id).includeProcessVariables().singleResult();
+    }
+
+    @Override
+    public void cancelProcessInstanceByStartUser(String userId, @Valid BpmProcessInstanceCancelReqVO cancelReqVO) {
+        // 1.1 校验流程实例存在
+        ProcessInstance instance = getProcessInstance(cancelReqVO.getId());
+        if (instance == null) {
+            throw new JeecgBootException("流程取消失败，流程不处于运行中");
+        }
+        // 1.2 只能取消自己的
+        if (!Objects.equals(instance.getStartUserId(), userId)) {
+            throw new JeecgBootException("流程取消失败，该流程不是你发起的");
+        }
+
+        // 1.4 子流程不允许取消
+        if (StrUtil.isNotBlank(instance.getSuperExecutionId())) {
+            throw new JeecgBootException("子流程取消失败，子流程不允许取消");
+        }
+
+        // 2. 取消流程
+        updateProcessInstanceCancel(cancelReqVO.getId(), BpmReasonEnum.CANCEL_PROCESS_INSTANCE_BY_START_USER.format(cancelReqVO.getReason()));
+    }
+
+    @Override
+    public ProcessInstance getProcessInstance(String id) {
+        return runtimeService.createProcessInstanceQuery()
+                .includeProcessVariables()
+                .processInstanceId(id)
+                .singleResult();
+    }
+
+    private void updateProcessInstanceCancel(String id, String reason) {
+        // 1. 更新流程实例 status
+        runtimeService.setVariable(id, FlowVariableConstants.PROCESS_INSTANCE_VARIABLE_STATUS,
+                BpmProcessInstanceStatusEnum.CANCEL.getStatus());
+        runtimeService.setVariable(id, FlowVariableConstants.PROCESS_INSTANCE_VARIABLE_REASON, reason);
+
+        // 2. 取消所有子流程
+        List<ProcessInstance> childProcessInstances = runtimeService.createProcessInstanceQuery()
+                .superProcessInstanceId(id).list();
+        childProcessInstances.forEach(processInstance -> updateProcessInstanceCancel(
+                processInstance.getProcessInstanceId(), BpmReasonEnum.CANCEL_CHILD_PROCESS_INSTANCE_BY_MAIN_PROCESS.getReason()));
+
+        // 3. 结束流程
+        flowTaskService.moveTaskToEnd(id, reason);
+    }
+
+    @Override
+    public void cancelProcessInstanceByAdmin(String userId, BpmProcessInstanceCancelReqVO cancelReqVO) {
+        // 1.1 校验流程实例存在
+        ProcessInstance instance = getProcessInstance(cancelReqVO.getId());
+        if (instance == null) {
+            throw new JeecgBootException("流程取消失败，流程不处于运行中");
+        }
+
+        // 2. 取消流程
+        LoginUser loginUser = sysBaseAPI.getUserById(userId);
+        FlowStartUserRespDTO user = new FlowStartUserRespDTO();
+        BeanUtil.copyProperties(loginUser, user);
+        updateProcessInstanceCancel(cancelReqVO.getId(), BpmReasonEnum.CANCEL_PROCESS_INSTANCE_BY_ADMIN.format(user.getNickname(), cancelReqVO.getReason()));
     }
 
 }

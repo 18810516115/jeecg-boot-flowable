@@ -5,16 +5,23 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import jakarta.validation.Valid;
 import org.flowable.engine.history.HistoricProcessInstance;
+import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.task.api.Task;
 import org.jeecg.modules.flowable.dto.FlowProcessInstancePageReqDto;
 import org.jeecg.modules.flowable.dto.FlowResultDto;
 import org.jeecg.modules.flowable.entity.FlowFormBinding;
 import org.jeecg.modules.flowable.vo.FlowTaskVo;
+import org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailReqVO;
+import org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailRespVO;
+import org.jeecg.modules.flowable.vo.instance.BpmProcessInstanceBpmnModelViewRespVO;
+import org.jeecg.modules.flowable.vo.instance.BpmProcessInstanceCancelReqVO;
 
 import java.util.List;
 import java.util.Map;
 
 public interface IFlowInstanceService {
+    List<Task> queryListByInstanceId(String instanceId);
+
     /**
      * 激活或挂起流程实例
      *
@@ -56,6 +63,39 @@ public interface IFlowInstanceService {
      * @return 流程实例的分页
      */
     Page<HistoricProcessInstance> getProcessInstancePage(Integer pageNo, Integer pageSize, String userId, @Valid FlowProcessInstancePageReqDto pageReqVO);
+
+
+    /**
+     * 获得历史的流程实例
+     *
+     * @param id 流程实例的编号
+     * @return 历史的流程实例
+     */
+    HistoricProcessInstance getHistoricProcessInstance(String id);
+
+    /**
+     * 获得流程实例
+     *
+     * @param id 流程实例的编号
+     * @return 流程实例
+     */
+    ProcessInstance getProcessInstance(String id);
+
+    /**
+     * 发起人取消流程实例
+     *
+     * @param userId      用户编号
+     * @param cancelReqVO 取消信息
+     */
+    void cancelProcessInstanceByStartUser(String userId, @Valid BpmProcessInstanceCancelReqVO cancelReqVO);
+
+    /**
+     * 管理员取消流程实例
+     *
+     * @param userId      用户编号
+     * @param cancelReqVO 取消信息
+     */
+    void cancelProcessInstanceByAdmin(String userId, BpmProcessInstanceCancelReqVO cancelReqVO);
 
 
 }

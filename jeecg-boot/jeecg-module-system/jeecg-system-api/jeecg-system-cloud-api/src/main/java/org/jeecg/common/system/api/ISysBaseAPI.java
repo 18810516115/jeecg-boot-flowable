@@ -980,4 +980,11 @@ public interface ISysBaseAPI extends CommonAPI {
     @GetMapping("/sys/api/getBaseUrl")
     String getBaseUrl();
 
+    /**
+     * 根据id获取部门
+     * @return
+     */
+    @GetMapping("/sys/api/getDeptById")
+    SysDeptVo getDeptById(String departId);
+
 }

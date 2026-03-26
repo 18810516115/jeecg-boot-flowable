@@ -1271,4 +1271,16 @@ public class SystemApiController {
         return msgBaseUrl;
     };
 
+    /**
+     * 获取部门
+     * @return
+     */
+    @GetMapping("/getDeptById")
+    SysDeptVo getDeptById(@RequestParam("departId") String departId){
+        SysDepart sysDepart = sysDepartService.getById(departId);
+        SysDeptVo sysDeptVo = new SysDeptVo();
+        BeanUtil.copyProperties(sysDepart, sysDeptVo);
+        return sysDeptVo;
+    };
+
 }

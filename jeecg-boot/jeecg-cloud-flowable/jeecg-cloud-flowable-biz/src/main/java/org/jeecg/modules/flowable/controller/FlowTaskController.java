@@ -11,6 +11,7 @@ import org.jeecg.modules.flowable.dto.FlowViewerDto;
 import org.jeecg.modules.flowable.service.IFlowTaskService;
 import org.jeecg.modules.flowable.vo.FlowQueryVo;
 import org.jeecg.modules.flowable.vo.FlowTaskVo;
+import org.jeecg.modules.flowable.vo.task.UserTaskVo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +39,14 @@ public class FlowTaskController {
     @Autowired
     private IFlowTaskService flowTaskService;
 
+    @Operation(summary = "所有的流程任务")
+    @GetMapping(value = "/allProcess")
+    public Result allProcess(@RequestParam(name="pageNo",defaultValue="1")Integer pageNo,
+                             @RequestParam(name="pageSize",defaultValue="10")Integer pageSize,
+                             FlowTaskDto flowTaskDto) {
+        return flowTaskService.allProcess(pageNo, pageSize, flowTaskDto);
+    }
+
     @Operation(summary = "我发起的流程")
     @GetMapping(value = "/myProcess")
     public Result<Page<FlowTaskDto>> myProcess(FlowQueryVo queryVo) {
@@ -62,6 +71,12 @@ public class FlowTaskController {
     @GetMapping(value = "/todoList")
     public Result<Page<FlowTaskDto>> todoList(FlowQueryVo queryVo) {
         return Result.ok(flowTaskService.todoList(queryVo));
+    }
+
+    @Operation(summary = "获取待签列表")
+    @GetMapping(value = "/claimList")
+    public Result<Page<FlowTaskDto>> claimList(@RequestParam Integer pageNo, @RequestParam Integer pageSize, FlowTaskDto flowTaskDto) {
+        return Result.ok(flowTaskService.claimList(pageNo, pageSize, flowTaskDto));
     }
 
     @Operation(summary = "获取已办任务")
@@ -166,6 +181,13 @@ public class FlowTaskController {
         return Result.OK();
     }
 
+    @Operation(summary = "加签任务")
+    @PostMapping(value = "/addSign")
+    public Result addSignTask(@RequestBody FlowTaskVo taskVo) {
+        flowTaskService.addSignTask(taskVo);
+        return Result.OK("加签任务成功");
+    }
+
     @PostMapping(value = "/addMultiInstanceExecution")
     @Operation(summary = "多实例加签")
     public Result<String> addMultiInstanceExecution(@RequestBody FlowTaskVo flowTaskVo) {
@@ -180,10 +202,22 @@ public class FlowTaskController {
         return Result.ok("减签成功");
     }
 
-    @Operation(summary = "流程发起时获取下一节点")
-    @PostMapping(value = "/nextFlowNodeByStart")
-    public Result<FlowNextDto> getNextFlowNodeByStart(@RequestBody FlowTaskVo flowTaskVo) {
-        return Result.ok(flowTaskService.getNextFlowNodeByStart(flowTaskVo));
+    @Operation(summary = "获取用户任务节点,作为跳转任务使用")
+    @PostMapping(value = "/userTask")
+    public Result<List<UserTaskVo>> userTaskList(@RequestBody FlowTaskVo flowTaskVo) {
+        return Result.ok(flowTaskService.userTaskList(flowTaskVo));
+    }
+
+    @Operation(summary = "获取下一节点")
+    @PostMapping(value = "/nextFlowNode")
+    public Result getNextFlowNode(@RequestBody FlowTaskVo flowTaskVo) {
+        return Result.ok(flowTaskService.getNextFlowNode(flowTaskVo));
+    }
+
+    @Operation(summary = "获取下一节点的通用同意拒绝排它网关")
+    @PostMapping(value = "/nextApprovedEG")
+    public Result nextApprovedEG(@RequestParam(name="taskId",required=true) String taskId) {
+        return Result.OK(flowTaskService.getNextApprovedExclusiveGateway(taskId));
     }
 
     /**
@@ -274,9 +308,46 @@ public class FlowTaskController {
         return Result.ok(flowTaskService.flowTaskInfo(procInsId,elementId));
     }
 
-    @Operation(summary = "获取待签列表")
-    @GetMapping(value = "/claimList")
-    public Result<Page<FlowTaskDto>> claimList(@RequestParam Integer pageNo, @RequestParam Integer pageSize, FlowTaskDto flowTaskDto) {
-        return Result.ok(flowTaskService.claimList(pageNo, pageSize, flowTaskDto));
+    /**
+     * 自定义流程扩展属性可以用于页面的动态逻辑，判断当前节点是否具有某些权限
+     * 如果流程已经结束，或者流程不在当前节点处理人，则返回空 网友peter提供的功能
+     *
+     * @param procInsId
+     * @return
+     */
+    @Operation(summary = "根据procInsId获取节扩展点属性")
+    @GetMapping("/getFlowProperties/{procInsId}")
+    public Result<Map<String, Object>> getFlowProperties(@PathVariable String procInsId) {
+        return Result.ok(flowTaskService.getFlowProperties(procInsId));
     }
+
+    /**
+     * 任务前加签 （如果多次加签只能显示第一次前加签的处理人来处理任务）
+     * 多个加签人处理完毕任务之后又流到自己这里
+     * @param flowTaskVo
+     * @return
+     */
+    @Operation(summary = "向前加签")
+    @PostMapping(value = "/addTasksBefore")
+    public Result addTasksBefore(@RequestBody FlowTaskVo flowTaskVo) {
+        flowTaskService.delegateTask(flowTaskVo);
+        return Result.OK("向前加签成功");
+    }
+
+    /**
+     * 自定义业务使用
+     * 判断是否是第一个发起人节点，目前只针对退回，驳回情况进行处理
+     * @param dataId, variables 参数
+     * @return
+     */
+    @Operation(summary = "是否是第一个发起人节点")
+    @PostMapping(value = "/isFirstInitiator/{dataId}")
+    public Result isFirstInitiator(@PathVariable(value = "dataId") String dataId,
+                                   @RequestBody Map<String, Object> variables) {
+
+        String sRevokeOrReject = (String) variables.get("actStatus");
+        String processInstanceId = (String) variables.get("processInstanceId");
+        return Result.OK(flowTaskService.isFirstInitiator(processInstanceId, sRevokeOrReject));
+    }
+
 }
