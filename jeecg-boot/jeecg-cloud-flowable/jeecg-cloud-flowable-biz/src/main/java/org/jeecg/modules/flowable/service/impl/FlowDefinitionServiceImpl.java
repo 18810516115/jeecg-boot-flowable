@@ -3,6 +3,7 @@ package org.jeecg.modules.flowable.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.modules.flowable.constants.BpmnModelConstants;
 import org.jeecg.modules.flowable.constants.ProcessConstants;
 import org.jeecg.modules.flowable.dto.*;
+import org.jeecg.modules.flowable.entity.FlowDeployForm;
 import org.jeecg.modules.flowable.entity.FlowForm;
 import org.jeecg.modules.flowable.enums.FlowComment;
 import org.jeecg.modules.flowable.fatory.FlowServiceFactory;
@@ -40,6 +42,8 @@ import org.jeecg.modules.flowable.vo.model.BpmModelMetaInfoVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -352,6 +356,22 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         return startProcessInstanceById(processDefinition.getId(),variables);
     };
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String startProcessInstanceByDataId(String dataId, String deployFormId, Map<String, Object> variables) {
+        FlowDeployForm flowDeployForm = flowDeployFormMapper.selectById(deployFormId);
+        if(flowDeployForm == null){
+            throw new JeecgBootException("未找到关联流程表单");
+        }
+
+        FlowForm flowForm  = flowDeployFormMapper.selectFlowDeployFormByDeployId(flowDeployForm.getDeployId());
+        String deployId = flowDeployForm.getDeployId();
+        ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
+                .parentDeploymentId(deployId).latestVersion().singleResult();
+
+        return startProcessInstanceById(processDefinition.getId(),variables);
+    }
+
     /**
      * 获取下个节点信息,对并行与排它网关做处理
      *
@@ -405,7 +425,6 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
                 taskService.addComment(task.getId(), processInstance.getProcessInstanceId(),
                         FlowComment.NORMAL.getType(), sysUser.getRealname() + "发起流程申请");
                 taskService.setAssignee(task.getId(), sysUser.getUsername());
-                //taskService.complete(task.getId(), variables);
             }
 
             // 3. 获取下一个节点数据及设置数据

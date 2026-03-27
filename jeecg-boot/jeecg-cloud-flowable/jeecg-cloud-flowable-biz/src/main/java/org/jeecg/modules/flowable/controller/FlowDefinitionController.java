@@ -121,4 +121,20 @@ public class FlowDefinitionController {
         return Result.OK(flowDefinitionService.startProcessInstanceByKey(procDefKey, variables));
     }
 
+    /**
+     * 根据业务数据Id启动流程实例
+     * @param dataId
+     * @param deployFormId
+     * @param variables 变量集合
+     * @return
+     */
+    @Operation(summary = "根据业务数据Id启动流程实例")
+    @PostMapping("/startByDataId/{dataId}/{selectFlowId}/{serviceName}")
+    public Result startByDataId(@PathVariable(value = "dataId") String dataId,
+                                @PathVariable(value = "deployFormId") String deployFormId,
+                                @RequestBody Map<String, Object> variables) {
+        variables.put("dataId", dataId);
+        return Result.OK(flowDefinitionService.startProcessInstanceByDataId(dataId, deployFormId, variables));
+    }
+
 }
