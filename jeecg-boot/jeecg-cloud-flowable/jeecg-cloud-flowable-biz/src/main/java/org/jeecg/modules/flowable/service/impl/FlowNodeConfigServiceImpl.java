@@ -7,10 +7,12 @@ import org.jeecg.common.system.vo.LoginUser;
 import org.jeecg.modules.flowable.entity.FlowNodeConfig;
 import org.jeecg.modules.flowable.mapper.FlowNodeConfigMapper;
 import org.jeecg.modules.flowable.service.IFlowNodeConfigService;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@Service
 public class FlowNodeConfigServiceImpl  extends ServiceImpl<FlowNodeConfigMapper, FlowNodeConfig> implements IFlowNodeConfigService {
     @Override
     public void deleteByNodeId(String id, String procDefId) {

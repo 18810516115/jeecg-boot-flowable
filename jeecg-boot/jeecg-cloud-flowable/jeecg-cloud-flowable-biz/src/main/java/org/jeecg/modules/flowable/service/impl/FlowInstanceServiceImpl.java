@@ -163,9 +163,8 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         if(existBusiness != null){
             //存在待提交或已取消的流程
             if(ActivitiConstant.RESULT_TO_SUBMIT.equals(existBusiness.getProcessStatus()) || ActivitiConstant.STATUS_CANCELED.equals(existBusiness.getProcessStatus())){
-                //查询最新的流程配置数据，发起这条
+                //查询最新的已启用的流程配置数据，发起这条
                 FlowProcessConfig process = flowProcessConfigMapper.setByProcessKeyAndStatusAndLatest(businessInstance.getProcessKey(), 1, 1);
-
                 if(process != null && !process.getId().equals(existBusiness.getProcessDefId())){
                     businessInstance.setProcessDefId(process.getId());
                 }
@@ -186,18 +185,19 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         }
 
         //启动流程
-//        Map<String, Object> variables = startProcess(businessInstance);
-//        String deployId = flowDeployForm.getDeployId();
-//        ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
-//                .parentDeploymentId(deployId).latestVersion().singleResult();
-//
-//        flowDefinitionService.startProcessInstanceById(processDefinition.getId(), variables);
-//
-//        businessInstance.setProcessInstanceId(processInstanceId);
-//        businessInstance.setApprovalStatus(ActivitiConstant.STATUS_DEALING);
-//        businessInstance.setProcessStatus(ActivitiConstant.RESULT_DEALING);
-//        businessInstance.setStartTime(new Date());
-//        flowBusinessInstanceMapper.updateById(businessInstance);
+        Map<String, Object> params = new HashMap<>();
+        //表单数据写入
+        Map<String, Object> businessData = flowBusinessInstanceMapper.getBusinessData(businessInstance.getBusinessKey(), businessInstance.getTableName());
+        for (String key : businessData.keySet()) {
+            params.put(key,businessData.get(key));
+        }
+
+        String processInstanceId = flowDefinitionService.startProcessInstanceById(businessInstance.getProcessDefId(), businessInstance.getBusinessKey(), params);
+        businessInstance.setProcessInstanceId(processInstanceId);
+        businessInstance.setApprovalStatus(ActivitiConstant.STATUS_DEALING);
+        businessInstance.setProcessStatus(ActivitiConstant.RESULT_DEALING);
+        businessInstance.setStartTime(new Date());
+        flowBusinessInstanceMapper.updateById(businessInstance);
 
         //回调，设置业务表状态变为审批中
         //this.bizPostProcess(businessInstance.getProcessKey(), businessInstance.getTableName(), businessInstance.getTableId(), COMMON_AUDIT_STATUS_1);
@@ -308,26 +308,4 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         updateProcessInstanceCancel(cancelReqVO.getId(), BpmReasonEnum.CANCEL_PROCESS_INSTANCE_BY_ADMIN.format(user.getNickname(), cancelReqVO.getReason()));
     }
 
-    private Map<String, Object> startProcess(FlowBusinessInstance businessInstance) {
-        LoginUser loginUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
-
-        // 启动流程用户
-        identityService.setAuthenticatedUserId(loginUser.getUsername());
-        // 启动流程 需传入业务表id变量
-        Map<String, Object> params = new HashMap<>();
-        params.put("tableId", businessInstance.getBusinessKey());
-        FlowBusinessInstance act = flowBusinessInstanceMapper.selectById(businessInstance.getId());
-        String tableName = act.getTableName();
-        String tableId = act.getBusinessKey();
-        if (StrUtil.isBlank(tableId) || StrUtil.isBlank(tableName)){
-            throw new JeecgBootException("没有业务表单数据");
-        }
-        //表单数据写入
-        Map<String, Object> businessData = flowBusinessInstanceMapper.getBusinessData(tableId, tableName);
-        for (String key : businessData.keySet()) {
-            params.put(key,businessData.get(key));
-        }
-
-        return params;
-    }
 }

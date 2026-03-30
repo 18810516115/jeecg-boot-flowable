@@ -109,6 +109,16 @@ public interface IFlowDefinitionService {
     String startProcessInstanceByKey(String procDefKey, Map<String, Object> variables);
 
     /**
+     * 根据流程定义ID和业务书ID启动流程实例
+     *
+     * @param procDefId
+     * @param businessId
+     * @param variables
+     * @return
+     */
+    String startProcessInstanceById(String procDefId, String businessId, Map<String, Object> variables);
+
+    /**
      * 获得 ids 对应的 Deployment Map
      *
      * @param ids 部署编号的数组

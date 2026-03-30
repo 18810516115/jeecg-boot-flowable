@@ -14,6 +14,7 @@ import org.jeecg.modules.flowable.mapper.FlowBusinessInstanceMapper;
 import org.jeecg.modules.flowable.mapper.FlowProcessConfigMapper;
 import org.jeecg.modules.flowable.service.IFlowBusinessInstanceService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Service
 public class FlowBusinessInstanceServiceImpl  extends ServiceImpl<FlowBusinessInstanceMapper, FlowBusinessInstance> implements IFlowBusinessInstanceService {
     @Override
     public Map<String, Object> getBusinessData(String tableId, String tableName){

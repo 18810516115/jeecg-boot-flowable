@@ -350,7 +350,8 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
 
             // 流程发起时 跳过发起人节点
             ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDefId, variables);
-            return setNextAssignee(processInstance, usermap, userlist, sysUserVo, variables, bparallelGateway, bapprovedEG);
+            setNextAssignee(processInstance, usermap, userlist, sysUserVo, variables, bparallelGateway, bapprovedEG);
+            return processInstance.getId();
         } catch (Exception e) {
             e.printStackTrace();
             throw new JeecgBootException("流程启动错误");
@@ -363,6 +364,52 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
                 .processDefinitionKey(procDefKey)
                 .latestVersion().singleResult();
         return startProcessInstanceById(processDefinition.getId(),variables);
+    };
+
+    @Override
+    public String startProcessInstanceById(String procDefId, String businessId, Map<String, Object> variables){
+        if (null == variables){
+            variables = new HashMap<>();
+        }
+
+        try {
+            ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
+                    .processDefinitionId(procDefId)
+                    .latestVersion().singleResult();
+            if (Objects.nonNull(processDefinition) && processDefinition.isSuspended()) {
+                throw new JeecgBootException("流程已被挂起,请先激活流程");
+            }
+            // 设置流程发起人Id到流程中
+            SysUserVo sysUserVo = flowSystemService.getLoginUser();
+            identityService.setAuthenticatedUserId(sysUserVo.getUsername());
+            variables.put(ProcessConstants.PROCESS_INITIATOR, sysUserVo.getUsername());
+            variables.put("tableId", businessId);
+
+            Map<String, Object> variablesnew = variables;
+            Map<String, Object> usermap = new HashMap<String, Object>();
+            List<String> userlist = new ArrayList<String>();
+            boolean bparallelGateway = false;
+            boolean bapprovedEG = false;
+            //获取下个节点信息
+            getNextFlowInfo(processDefinition, variablesnew, usermap, variables, userlist);
+            //取出两个特殊的变量
+            if(variablesnew.containsKey("bparallelGateway")) {//并行网关
+                bparallelGateway = (boolean) variablesnew.get("bparallelGateway");
+                variablesnew.remove("bparallelGateway");
+            }
+            if(variablesnew.containsKey("bapprovedEG")) {//通用拒绝同意排它网关
+                bapprovedEG = (boolean) variablesnew.get("bapprovedEG");
+                variablesnew.remove("bapprovedEG");
+            }
+
+            // 流程发起时 跳过发起人节点
+            ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDefId, businessId, variables);
+            setNextAssignee(processInstance, usermap, userlist, sysUserVo, variables, bparallelGateway, bapprovedEG);
+            return processInstance.getId();
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new JeecgBootException("流程启动错误");
+        }
     };
 
     /**
