@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.flowable.mapper.FlowFormBindingMapper">
+
+    <select id="selectFlowFormBindingByDeployId" resultType="org.jeecg.modules.flowable.entity.FlowFormBinding">
+        select * from flow_form_binding
+        where deployment_id = #{deployId} limit 1  <!-- oracle 用and rownum = 1 mysql用limit 1-->
+    </select>
+
+    <select id="selectFlowFormBindingByProcessKey" resultType="org.jeecg.modules.flowable.entity.FlowFormBinding">
+        select * from flow_form_binding
+        where process_key = #{processKey} limit 1  <!-- oracle 用and rownum = 1 mysql用limit 1-->
+    </select>
+
+    <select id="selectFlowFormBindingByProcessDefId" resultType="org.jeecg.modules.flowable.entity.FlowFormBinding">
+        select * from flow_form_binding
+        where process_def_id = #{processDefId} limit 1  <!-- oracle 用and rownum = 1 mysql用limit 1-->
+    </select>
+
+</mapper>
+

@@ -8,8 +8,12 @@ import org.flowable.engine.repository.Model;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.modules.flowable.dto.*;
+import org.jeecg.modules.flowable.dto.define.FlowProcessConfigReqDto;
+import org.jeecg.modules.flowable.dto.define.NodeUserReqDto;
 import org.jeecg.modules.flowable.entity.FlowForm;
+import org.jeecg.modules.flowable.entity.FlowProcessConfig;
 import org.jeecg.modules.flowable.vo.model.BpmModelMetaInfoVO;
+import org.jeecg.modules.flowable.vo.process.ProcessNodeVo;
 
 import java.io.InputStream;
 import java.util.List;
@@ -105,15 +109,6 @@ public interface IFlowDefinitionService {
     String startProcessInstanceByKey(String procDefKey, Map<String, Object> variables);
 
     /**
-     * 根据流程关联的数据ID启动流程实例
-     * @param dataId
-     * @param deployFormId
-     * @param variables
-     * @return
-     */
-    String startProcessInstanceByDataId(String dataId, String deployFormId, Map<String, Object> variables);
-
-    /**
      * 获得 ids 对应的 Deployment Map
      *
      * @param ids 部署编号的数组
@@ -180,4 +175,41 @@ public interface IFlowDefinitionService {
      * @return 流程定义
      */
     ProcessDefinition getProcessDefinition(String id);
+
+    /**
+     * 获取流程审批节点
+     * @param id
+     * @return
+     */
+    List<ProcessNodeVo> getProcessNode(String id);
+
+    /**
+     * 更新流程配置信息（关联表单）
+     */
+    void updateProcesConfig(FlowProcessConfigReqDto flowProcessConfigReqDto);
+
+    /**
+     * 编辑节点分配用户
+     * @param nodeUserReqDto
+     */
+    void editNodeUser(NodeUserReqDto nodeUserReqDto);
+
+    /**
+     * 通过当前节点定义id获取下一个节点
+     * @param procDefId
+     * @param currNodeId
+     * @param procInsId
+     * @return
+     */
+    public ProcessNodeVo getNextNode(String procDefId, String currNodeId, String procInsId);
+
+    /**
+     * 通过节点nodeId获取审批人
+     * @param procDefId
+     * @param nodeId
+     * @param ableName
+     * @param tableId
+     * @return
+     */
+    public ProcessNodeVo getNode(String procDefId, String nodeId, String ableName, String tableId);
 }

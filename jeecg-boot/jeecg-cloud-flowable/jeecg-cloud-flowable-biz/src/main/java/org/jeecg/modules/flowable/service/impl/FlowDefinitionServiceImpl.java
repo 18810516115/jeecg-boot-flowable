@@ -11,7 +11,11 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.shiro.SecurityUtils;
 import org.flowable.bpmn.model.*;
+import org.flowable.bpmn.model.Process;
 import org.flowable.common.engine.impl.db.SuspensionState;
+import org.flowable.common.engine.impl.persistence.entity.EntityManager;
+import org.flowable.engine.impl.RepositoryServiceImpl;
+import org.flowable.engine.impl.persistence.entity.ProcessDefinitionEntity;
 import org.flowable.engine.repository.Deployment;
 import org.flowable.engine.repository.Model;
 import org.flowable.engine.repository.ProcessDefinition;
@@ -21,36 +25,36 @@ import org.flowable.image.impl.DefaultProcessDiagramGenerator;
 import org.flowable.task.api.Task;
 import org.jeecg.common.api.FlowableAPI;
 import org.jeecg.common.api.vo.Result;
+import org.jeecg.common.api.vo.flowable.SysRoleVo;
 import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.common.system.vo.LoginUser;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
 import org.jeecg.modules.flowable.constants.BpmnModelConstants;
 import org.jeecg.modules.flowable.constants.ProcessConstants;
 import org.jeecg.modules.flowable.dto.*;
-import org.jeecg.modules.flowable.entity.FlowDeployForm;
-import org.jeecg.modules.flowable.entity.FlowForm;
+import org.jeecg.modules.flowable.dto.define.FlowProcessConfigReqDto;
+import org.jeecg.modules.flowable.dto.define.NodeUserReqDto;
+import org.jeecg.modules.flowable.entity.*;
 import org.jeecg.modules.flowable.enums.FlowComment;
 import org.jeecg.modules.flowable.fatory.FlowServiceFactory;
-import org.jeecg.modules.flowable.mapper.FlowDeployFormMapper;
-import org.jeecg.modules.flowable.mapper.FlowDeployMapper;
-import org.jeecg.modules.flowable.mapper.FlowFormMapper;
+import org.jeecg.modules.flowable.mapper.*;
 import org.jeecg.modules.flowable.service.IFlowDefinitionService;
+import org.jeecg.modules.flowable.service.IFlowNodeConfigService;
 import org.jeecg.modules.flowable.service.IFlowTaskService;
 import org.jeecg.modules.flowable.utils.FindNextNodeUtil;
 import org.jeecg.modules.flowable.utils.FlowableUtils;
 import org.jeecg.modules.flowable.vo.model.BpmModelMetaInfoVO;
+import org.jeecg.modules.flowable.vo.process.ProcessNodeVo;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
-
 import static java.util.Collections.emptyList;
 import static org.jeecg.modules.flowable.utils.CollectionUtils.addIfNotNull;
 
@@ -62,18 +66,20 @@ import static org.jeecg.modules.flowable.utils.CollectionUtils.addIfNotNull;
 public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFlowDefinitionService {
     @Autowired
     FlowFormMapper flowFormMapper;
-
+    @Autowired
+    FlowFormBindingMapper flowFormBindingMapper;
+    @Autowired
+    FlowBusinessInstanceMapper flowBusinessInstanceMapper;
     @Autowired
     FlowDeployMapper flowDeployMapper;
-
-    @Autowired
-    FlowDeployFormMapper flowDeployFormMapper;
-
     @Autowired
     private FlowableAPI flowSystemService;
-
     @Autowired
     IFlowTaskService flowTaskService;
+    @Autowired
+    FlowProcessConfigMapper flowProcessConfigMapper;
+    @Autowired
+    IFlowNodeConfigService flowNodeConfigService;
 
     private static final String BPMN_FILE_SUFFIX = ".bpmn";
 
@@ -111,13 +117,15 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
             Deployment deployment = repositoryService.createDeploymentQuery().deploymentId(deploymentId).singleResult();
             FlowProcDefDto reProcDef = new FlowProcDefDto();
             BeanUtils.copyProperties(processDefinition, reProcDef);
-            reProcDef.setFlowKey(processDefinition.getKey());
+            reProcDef.setProcessKey(processDefinition.getKey());
             // 流程定义时间
             reProcDef.setDeploymentTime(deployment.getDeploymentTime());
-            FlowForm flowForm = flowDeployFormMapper.selectFlowDeployFormByDeployId(reProcDef.getDeploymentId());
-            if (Objects.nonNull(flowForm)) {
-                reProcDef.setFormName(flowForm.getTableName());
-                reProcDef.setFormId(flowForm.getId());
+
+            FlowFormBinding flowFormBinding = flowFormBindingMapper.selectFlowFormBindingByProcessDefId(processDefinition.getId());
+            if (Objects.nonNull(flowFormBinding)) {
+                reProcDef.setFormName(flowFormBinding.getTableName());
+                reProcDef.setFormId(flowFormBinding.getFormCode());
+                reProcDef.setFormRoute(flowFormBinding.getFormRoute());
             }
             return reProcDef;
         }).collect(Collectors.toList());
@@ -312,15 +320,16 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         }
 
         try {
-            ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery().processDefinitionId(procDefId)
+            ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
+                    .processDefinitionId(procDefId)
                     .latestVersion().singleResult();
             if (Objects.nonNull(processDefinition) && processDefinition.isSuspended()) {
                 throw new JeecgBootException("流程已被挂起,请先激活流程");
             }
             // 设置流程发起人Id到流程中
             SysUserVo sysUserVo = flowSystemService.getLoginUser();
-            identityService.setAuthenticatedUserId(sysUserVo.getId());
-            variables.put(ProcessConstants.PROCESS_INITIATOR, sysUserVo.getId());
+            identityService.setAuthenticatedUserId(sysUserVo.getUsername());
+            variables.put(ProcessConstants.PROCESS_INITIATOR, sysUserVo.getUsername());
 
             Map<String, Object> variablesnew = variables;
             Map<String, Object> usermap = new HashMap<String, Object>();
@@ -356,22 +365,6 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         return startProcessInstanceById(processDefinition.getId(),variables);
     };
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public String startProcessInstanceByDataId(String dataId, String deployFormId, Map<String, Object> variables) {
-        FlowDeployForm flowDeployForm = flowDeployFormMapper.selectById(deployFormId);
-        if(flowDeployForm == null){
-            throw new JeecgBootException("未找到关联流程表单");
-        }
-
-        FlowForm flowForm  = flowDeployFormMapper.selectFlowDeployFormByDeployId(flowDeployForm.getDeployId());
-        String deployId = flowDeployForm.getDeployId();
-        ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
-                .parentDeploymentId(deployId).latestVersion().singleResult();
-
-        return startProcessInstanceById(processDefinition.getId(),variables);
-    }
-
     /**
      * 获取下个节点信息,对并行与排它网关做处理
      *
@@ -384,7 +377,7 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
         String definitionld = processDefinition.getId();        //获取bpm（模型）对象
         BpmnModel bpmnModel = repositoryService.getBpmnModel(definitionld);
         //传节点定义key获取当前节点
-        List<org.flowable.bpmn.model.Process> processes =  bpmnModel.getProcesses();
+        List<Process> processes =  bpmnModel.getProcesses();
         //只处理发起人后面排它网关再后面是会签的情况，其它目前不考虑
         //List<UserTask> userTasks = process.findFlowElementsOfType(UserTask.class);
         List<FlowNode> flowNodes = processes.get(0).findFlowElementsOfType(FlowNode.class);
@@ -783,5 +776,382 @@ public class FlowDefinitionServiceImpl extends FlowServiceFactory implements IFl
     @Override
     public ProcessDefinition getProcessDefinition(String id) {
         return repositoryService.getProcessDefinition(id);
+    }
+
+    @Override
+    public List<ProcessNodeVo> getProcessNode(String id){
+        List<ProcessNodeVo> processNodeVoList = new ArrayList<>();
+        BpmnModel bpmnModel = repositoryService.getBpmnModel(id);
+        Process mainProcess = bpmnModel.getMainProcess();
+        Collection<FlowElement> flowElements = mainProcess.getFlowElements();
+        for (FlowElement element : flowElements) {
+            ProcessNodeVo node = new ProcessNodeVo();
+            node.setProcDefId(id);
+            node.setId(element.getId());
+            node.setTitle(element.getName());
+            if (element instanceof StartEvent) {
+                // 开始节点
+                node.setType(0);
+            }
+            else if (element instanceof UserTask) {
+                // 用户任务
+                node.setType(1);
+                // 设置关联用户
+//                node.setUsers(actNodeService.findUserByNodeId(element.getId(), id));
+//                // 设置关联角色
+//                node.setRoles(actNodeService.findRoleByNodeId(element.getId(), id));
+//                // 设置关联部门
+//                node.setDepartments(actNodeService.findDepartmentByNodeId(element.getId(), id));
+//                // 设置关联部门负责人
+//                node.setDepartmentManages(actNodeService.findDepartmentManageByNodeId(element.getId(), id));
+//                // 是否设置发起人部门负责人
+//                node.setChooseDepHeader(actNodeService.hasChooseDepHeader(element.getId(), id));
+//                // 是否设置发起人
+//                node.setChooseSponsor(actNodeService.hasChooseSponsor(element.getId(), id));
+//
+//                // 是否设置根据发起人部门确定角色人员
+//                node.setBySponsorDept(actNodeService.hasBySponsorDept(element.getId(), id));
+//
+//                // 是否设置根据发起人事业部确定角色人员
+//                node.setBySponsorDivision(actNodeService.hasBySponsorDivision(element.getId(), id));
+//
+//                // 设置表单变量
+//                String variable = "";
+//                List<String> formVariables = actNodeService.findFormVariableByNodeId(element.getId(), id);
+//                for (String formVariable : formVariables) {
+//                    variable = variable + formVariable + ",";
+//                }
+//                node.setFormVariables(variable.length() > 0 ? variable.substring(0, variable.length() - 1) : variable);
+            }
+            else if (element instanceof EndEvent) {
+                // 结束
+                node.setType(2);
+            }
+            else {
+                // 排除其他连线或节点
+                continue;
+            }
+            processNodeVoList.add(node);
+        }
+
+        return processNodeVoList;
+    };
+
+    @Override
+    public void updateProcesConfig(FlowProcessConfigReqDto flowProcessConfigReqDto){
+        //通过流程定义ID查询配置信息
+        FlowProcessConfig flowProcessConfig = flowProcessConfigMapper.selectById(flowProcessConfigReqDto.getProcessDefId());
+        //通过流程定义ID查询表单配置信息
+        FlowFormBinding flowFormBindingExist = flowFormBindingMapper.selectFlowFormBindingByProcessDefId(flowProcessConfigReqDto.getProcessDefId());
+        ProcessDefinition pd = repositoryService.getProcessDefinition(flowProcessConfigReqDto.getProcessDefId());
+        if (pd == null) {
+            throw new JeecgBootException("流程定义不存在");
+        }
+        //设置流程分类信息
+        if (StrUtil.isNotBlank(flowProcessConfigReqDto.getCategoryId())) {
+            repositoryService.setProcessDefinitionCategory(flowProcessConfigReqDto.getProcessDefId(), flowProcessConfigReqDto.getCategoryId());
+            repositoryService.setDeploymentCategory(pd.getDeploymentId(), flowProcessConfigReqDto.getCategoryId());
+        }
+        //将更新信息赋值到流程配置对象，待后续保存
+        BeanUtils.copyProperties(flowProcessConfigReqDto, flowProcessConfig);
+        //名称不同的属性赋值
+        flowProcessConfig.setIsLatest(flowProcessConfigReqDto.getLatest());
+        flowProcessConfig.setId(flowProcessConfigReqDto.getProcessDefId());
+        //更新流程配置信息
+        flowProcessConfigMapper.updateById(flowProcessConfig);
+
+        //是否存在表单配置数据
+        if(flowFormBindingExist == null){
+            //没有数据时插入表单绑定数据
+            FlowFormBinding flowFormBinding = new FlowFormBinding();
+            //表单配置信息赋值
+            BeanUtils.copyProperties(flowProcessConfigReqDto, flowFormBinding);
+            //不同属性赋值
+            flowFormBinding.setTableName(flowProcessConfigReqDto.getBusinessTable());
+            flowFormBinding.setFormRoute(flowProcessConfigReqDto.getRouteName());
+            //插入表单配置信息
+            flowFormBindingMapper.insert(flowFormBinding);
+        }
+        else{
+            //表单配置信息赋值，更新表单绑定数据
+            BeanUtils.copyProperties(flowProcessConfigReqDto, flowFormBindingExist);
+            //不同属性赋值
+            flowFormBindingExist.setTableName(flowProcessConfigReqDto.getBusinessTable());
+            flowFormBindingExist.setFormRoute(flowProcessConfigReqDto.getRouteName());
+            //更新表单配置信息
+            flowFormBindingMapper.updateById(flowFormBindingExist);
+        }
+    };
+
+    @Override
+    public void editNodeUser(NodeUserReqDto nodeUserReqDto){
+        if(nodeUserReqDto.getBySponsorDept() == null) {
+            nodeUserReqDto.setBySponsorDept(false);
+        };
+
+        if(nodeUserReqDto.getBySponsorDivision() == null) {
+            nodeUserReqDto.setBySponsorDivision(false);
+        };
+
+        // 删除其关联权限
+        flowNodeConfigService.deleteByNodeId(nodeUserReqDto.getNodeId(), nodeUserReqDto.getProcDefId());
+
+        // 分配新角色 不根据发起人部门和事业部选角色 type 0
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getRoleIds()) && !nodeUserReqDto.getBySponsorDept() && !nodeUserReqDto.getBySponsorDivision()) {
+            for (String roleId : nodeUserReqDto.getRoleIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(roleId);
+                actNode.setAssigneeType(0);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 分配新角色 根据发起人部门选角色 type 7
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getRoleIds()) && nodeUserReqDto.getBySponsorDept() && !nodeUserReqDto.getBySponsorDivision()) {
+            for (String roleId : nodeUserReqDto.getRoleIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(roleId);
+                actNode.setAssigneeType(7);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 分配新角色 根据发起人事业部选角色 type 8
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getRoleIds()) && !nodeUserReqDto.getBySponsorDept() && nodeUserReqDto.getBySponsorDivision()) {
+            for (String roleId : nodeUserReqDto.getRoleIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(roleId);
+                actNode.setAssigneeType(8);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 分配新用户 type 1
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getUserIds())) {
+            for (String userId : nodeUserReqDto.getUserIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(userId);
+                actNode.setAssigneeType(1);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 分配新部门 type 2
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getDepartmentIds())) {
+            for (String departmentId : nodeUserReqDto.getDepartmentIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(departmentId);
+                actNode.setAssigneeType(2);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 发起人 type =3
+        if (nodeUserReqDto.getChooseSponsor() != null && nodeUserReqDto.getChooseSponsor()) {
+            FlowNodeConfig actNode = new FlowNodeConfig();
+            actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+            actNode.setNodeId(nodeUserReqDto.getNodeId());
+            actNode.setAssigneeType(3);
+            flowNodeConfigService.save(actNode);
+        }
+
+        // 发起人的部门负责人 type=4
+        if (nodeUserReqDto.getChooseDepHeader() != null && nodeUserReqDto.getChooseDepHeader()) {
+            FlowNodeConfig actNode = new FlowNodeConfig();
+            actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+            actNode.setNodeId(nodeUserReqDto.getNodeId());
+            actNode.setAssigneeType(4);
+            flowNodeConfigService.save(actNode);
+        }
+
+        // 部门负责人 type =5
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getDepartmentManageIds())) {
+            // 分配新部门负责人
+            for (String departmentId : nodeUserReqDto.getDepartmentManageIds().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(departmentId);
+                actNode.setAssigneeType(5);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+
+        // 表单变量
+        if (StringUtils.isNotEmpty(nodeUserReqDto.getFormVariables())) {
+            for (String formVariable : nodeUserReqDto.getFormVariables().split(",")) {
+                FlowNodeConfig actNode = new FlowNodeConfig();
+                actNode.setProcessDefId(nodeUserReqDto.getProcDefId());
+                actNode.setNodeId(nodeUserReqDto.getNodeId());
+                actNode.setAssigneeValue(formVariable);
+                actNode.setAssigneeType(6);
+                flowNodeConfigService.save(actNode);
+            }
+        }
+    }
+
+    @Override
+    public ProcessNodeVo getNextNode(String procDefId, String currNodeId, String procInsId){
+        // 根据流程实例id获取业务表单数据
+        FlowBusinessInstance actBusiness = flowBusinessInstanceMapper.selectByProcessInstanceId(procInsId);
+
+        ProcessNodeVo node = new ProcessNodeVo();
+        // 当前执行节点id
+        ProcessDefinitionEntity dfe = (ProcessDefinitionEntity) ((RepositoryServiceImpl)repositoryService).getDeployedProcessDefinition(procDefId);
+
+
+        return node;
+    }
+
+    @Override
+    public ProcessNodeVo getNode(String procDefId, String nodeId, String tableName, String tableId) {
+        ProcessNodeVo node = new ProcessNodeVo();
+        // 设置关联用户
+
+        if(org.apache.commons.lang.StringUtils.isEmpty(procDefId)){
+            LambdaQueryWrapper<FlowBusinessInstance> queryWrapper = new LambdaQueryWrapper<>();
+            FlowBusinessInstance businessInstance = flowBusinessInstanceMapper.selectByProcessInstanceTableIdAndName(tableId, tableName);
+            procDefId = businessInstance.getProcessDefId();
+        }
+        List<LoginUser> users = getNodetUsers(procDefId, nodeId, tableName, tableId);
+        node.setUsers(removeDuplicate(users));
+        return node;
+    }
+
+    /**
+     * 去重
+     * @param list
+     * @return
+     */
+    private List<LoginUser> removeDuplicate(List<LoginUser> list) {
+        LinkedHashSet<LoginUser> set = new LinkedHashSet<>(list.size());
+        set.addAll(list);
+        list.clear();
+        list.addAll(set);
+        list.forEach(u -> {
+            u.setPassword(null);
+        });
+        return list;
+    }
+
+    /**
+     * 设置节点审批人
+     * @param nodeId
+     */
+    public List<LoginUser> getNodetUsers(String procDefId, String nodeId, String tableName, String tableId){
+        // 直接选择人员
+        List<LoginUser> users = flowNodeConfigService.findUserByNodeId(nodeId,procDefId);
+        // 根据角色选择 type0 不根据发起人部门来获取角色
+        List<SysRoleVo> rolesOfType0 = flowNodeConfigService.findRoleByNodeIdOfType(nodeId, procDefId, "0");
+        if(rolesOfType0 !=null && !rolesOfType0.isEmpty()){
+            //List<LoginUser> userList = flowNodeConfigService.findUserByRoleIds(rolesOfType0);
+            //users.addAll(userList);
+        }
+
+//        // 根据角色选择 type7 根据发起人部门来获取角色 TODO 有问题 如果是子部门 需要查上一级?
+//        List<String> rolesOfType7 = flowNodeConfigService.findRoleByNodeIdOfType(nodeId,procDefId,"7");
+//        if (!CollectionUtils.isEmpty(rolesOfType7)) {
+//            List<LoginUser> userList = actNodeService.findUserByRoleIds(rolesOfType7);
+//            List<LoginUser> filteredUsers = filterUsersByDepartment(userList, tableName, tableId, nodeId, "7");
+//            users.addAll(filteredUsers);
+//        }
+//
+//        // 根据角色选择 type8 根据发起人事业部来获取角色
+//        List<String> rolesOfType8 = actNodeService.findRoleByNodeIdOfType(nodeId,procDefId,"8");
+//        if(rolesOfType8 !=null && !rolesOfType8.isEmpty()){
+//            List<LoginUser> userList = actNodeService.findUserByRoleIds(rolesOfType8);
+//            List<LoginUser> filteredUsers = filterUsersByDepartment(userList, tableName, tableId, nodeId, "8");
+//            users.addAll(filteredUsers);
+//        }
+//
+//        // 部门
+//        List<Department> departments = actNodeService.findDepartmentByNodeId(nodeId,procDefId);
+//        for (Department d : departments){
+//            List<LoginUser> userList = actNodeService.findUserDepartmentId(d.getId());
+//            users.addAll(userList);
+//        }
+//
+//        // 部门负责人
+//        List<Department> departmentManages = actNodeService.findDepartmentManageByNodeId(nodeId,procDefId);
+//        for (Department d : departmentManages){
+//            List<LoginUser> userList = actNodeService.findUserDepartmentManageId(d.getId());
+//            users.addAll(userList);
+//        }
+//        // 发起人部门负责人
+//        if(actNodeService.hasChooseDepHeader(nodeId,procDefId)){
+//            List<LoginUser> allUser = actNodeService.queryAllUser();
+//            //申请人的部门负责人
+//            String createBy = getCreateBy(tableName,tableId);
+//            List<String> departIds = sysBaseAPI.getDepartIdsByUsername(createBy);
+//
+//            for (String departId : departIds) {
+//                List<LoginUser> collect = allUser.stream().filter(u -> u.getDepartIds() != null && u.getDepartIds().contains(departId)).collect(Collectors.toList());
+//                users.addAll(collect);
+//            }
+//        }
+//        // 发起人
+//        if(actNodeService.hasChooseSponsor(nodeId,procDefId)){
+//            String createBy = getCreateBy(tableName,tableId);
+//            LoginUser userByName = sysBaseAPI.getUserByName(createBy);
+//            users.add(userByName);
+//        }
+//        // 表单变量
+//        //TODO hyg need considering how to use form var
+//        if(actNodeService.hasFormVariable(nodeId,procDefId) && false){
+//            List<String> variableNames = actNodeService.findFormVariableByNodeId(nodeId,procDefId);
+//            if(!variableNames.isEmpty()){
+//                Map<String, Object> applyForm = actBusinessService.getApplyForm(tableId, tableName);
+//                for(String variable : variableNames){
+//                    // 变量类型
+//                    String type = "user";
+//                    String paramName = variable;
+//
+//                    int i = variable.indexOf(":");
+//                    if(i>0){
+//                        type = variable.substring(i + 1);
+//                        paramName = variable.substring(0,i);
+//                    }
+//                    // 获取表单变量的值
+//                    String paramVal = (String)applyForm.get(paramName);
+//
+//                    if(org.apache.commons.lang.StringUtils.isNotEmpty(paramVal)){
+//                        for(String val : org.apache.commons.lang.StringUtils.split(paramVal,',')) {
+//                            if(org.apache.commons.lang.StringUtils.equalsIgnoreCase(type,"role")){
+//                                List<LoginUser> roleUsers = actNodeService.findUserByRoleId(val);
+//                                users.addAll(roleUsers);
+//                            }else if(org.apache.commons.lang.StringUtils.equalsIgnoreCase(type,"user")){
+//                                LoginUser user = sysBaseAPI.getUserByIdStr(val);
+//                                if(user!=null){
+//                                    users.add(user);
+//                                }
+//                            }else if(org.apache.commons.lang.StringUtils.equalsIgnoreCase(type,"dept")){
+//                                List<LoginUser> depUsers = actNodeService.findUserDepartmentId(val);
+//                                users.addAll(depUsers);
+//                            }else if(org.apache.commons.lang.StringUtils.equalsIgnoreCase(type,"deptManage")){
+//                                List<LoginUser> depManageUsers = actNodeService.findUserDepartmentManageId(val);
+//                                users.addAll(depManageUsers);
+//                            }
+//                        }
+//
+//                    }
+//
+//
+//                }
+//            }
+//        }
+
+        // 过滤掉删除用户
+        users = users.stream().filter(u->StrUtil.equals("0",u.getDelFlag()+"")).collect(Collectors.toList());
+        return users;
     }
 }

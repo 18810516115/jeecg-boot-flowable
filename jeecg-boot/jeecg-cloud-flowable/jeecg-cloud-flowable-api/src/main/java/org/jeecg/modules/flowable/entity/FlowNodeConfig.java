@@ -1,7 +1,5 @@
 package org.jeecg.modules.flowable.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -17,10 +15,6 @@ import org.jeecg.common.system.base.entity.JeecgEntity;
 @Schema(description = "审批节点配置")
 public class FlowNodeConfig extends JeecgEntity {
 
-//    @TableId(type = IdType.ASSIGN_UUID)
-//    @Schema(description = "ID")
-//    private String id;
-
     @Schema(description = "流程定义Key")
     private String processKey;
 
@@ -34,7 +28,7 @@ public class FlowNodeConfig extends JeecgEntity {
     private String nodeName;
 
     @Schema(description = "审批人类型: role/dept_role/user/dept/dept_leader/initiator/initiator_dept_leader/form_variable")
-    private String assigneeType;
+    private Integer assigneeType;
 
     @Schema(description = "审批人值")
     private String assigneeValue;

@@ -1,25 +1,23 @@
 package org.jeecg.modules.flowable.controller;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.modules.flowable.dto.*;
+import org.jeecg.modules.flowable.dto.define.FlowProcessConfigReqDto;
+import org.jeecg.modules.flowable.dto.define.NodeUserReqDto;
 import org.jeecg.modules.flowable.service.IFlowDefinitionService;
+import org.jeecg.modules.flowable.vo.process.ProcessNodeVo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -122,19 +120,65 @@ public class FlowDefinitionController {
     }
 
     /**
-     * 根据业务数据Id启动流程实例
-     * @param dataId
-     * @param deployFormId
-     * @param variables 变量集合
+     * 获取节点审批信息
+     * @param id
      * @return
      */
-    @Operation(summary = "根据业务数据Id启动流程实例")
-    @PostMapping("/startByDataId/{dataId}/{selectFlowId}/{serviceName}")
-    public Result startByDataId(@PathVariable(value = "dataId") String dataId,
-                                @PathVariable(value = "deployFormId") String deployFormId,
-                                @RequestBody Map<String, Object> variables) {
-        variables.put("dataId", dataId);
-        return Result.OK(flowDefinitionService.startProcessInstanceByDataId(dataId, deployFormId, variables));
+    @GetMapping("/getProcessNode")
+    public Result<List<ProcessNodeVo>> getProcessNode(String id) {
+        return Result.OK(flowDefinitionService.getProcessNode(id));
+    }
+
+    /**
+     * 配置流程绑定的业务表单信息
+     * @param flowProcessConfigReqDto
+     * @return
+     */
+    @Operation(summary = "更新流程配置信息")
+    @RequestMapping(value = "/updateProcesConfig", method = RequestMethod.POST)
+    public Result<String> updateProcesConfig(FlowProcessConfigReqDto flowProcessConfigReqDto) {
+        flowDefinitionService.updateProcesConfig(flowProcessConfigReqDto);
+        return Result.OK("更新成功");
+    }
+
+    /**
+     * 编辑节点分配用户
+     *
+     * @param nodeUserReqDto
+     * @return
+     */
+    @RequestMapping(value = "/editNodeUser", method = RequestMethod.POST)
+    public Result<String> editNodeUser(NodeUserReqDto nodeUserReqDto){
+        flowDefinitionService.editNodeUser(nodeUserReqDto);
+        return Result.OK("更新成功");
+    }
+
+    /**
+     *
+     * @param procDefId 流程定义id
+     * @param currNodeId 当前节点定义id
+     * @param procInstId 当前流程实例id
+     * @return
+     */
+    @RequestMapping(value = "/getNextNode", method = RequestMethod.GET)
+    @Operation(summary = "通过当前节点定义id获取下一个节点")
+    public Result<ProcessNodeVo> getNextNode(String procDefId, String currNodeId, String procInstId) {
+        ProcessNodeVo node = flowDefinitionService.getNextNode(procDefId, currNodeId, procInstId);
+        return Result.ok(node);
+    }
+
+    /**
+     *
+     * @param nodeId 节点nodeId
+     * @param tableName 表单名称
+     * @param tableId 表单id
+     * @return
+     */
+    @RequestMapping(value = "/getNode", method = RequestMethod.GET)
+    @Operation(summary = "通过节点nodeId获取审批人")
+    public Result<ProcessNodeVo> getNode(@RequestParam("nodeId") String nodeId, @RequestParam("tableName") String tableName, @RequestParam("tableId") String tableId) {
+        ProcessNodeVo node = flowDefinitionService.getNode("", nodeId, tableName, tableId);
+        return Result.ok(node);
     }
 
 }

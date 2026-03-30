@@ -14,12 +14,17 @@ import org.flowable.engine.repository.ProcessDefinition;
 import org.flowable.task.api.Task;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.common.api.vo.flowable.SysDeptVo;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.common.system.api.ISysBaseAPI;
 import org.jeecg.common.system.vo.LoginUser;
+import org.jeecg.common.util.RedisUtil;
 import org.jeecg.modules.flowable.convert.BpmProcessInstanceConvert;
 import org.jeecg.modules.flowable.dto.FlowProcessInstancePageReqDto;
 import org.jeecg.modules.flowable.dto.FlowStartDeptRespDTO;
 import org.jeecg.modules.flowable.dto.FlowStartUserRespDTO;
+import org.jeecg.modules.flowable.entity.FlowBusinessInstance;
+import org.jeecg.modules.flowable.service.IFlowBusinessInstanceService;
 import org.jeecg.modules.flowable.service.IFlowDefinitionService;
 import org.jeecg.modules.flowable.service.IFlowInstanceService;
 import org.jeecg.modules.flowable.utils.JsonUtils;
@@ -27,6 +32,7 @@ import org.jeecg.modules.flowable.utils.NumberUtils;
 import org.jeecg.modules.flowable.vo.FlowTaskVo;
 import org.jeecg.modules.flowable.vo.instance.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,15 +46,19 @@ import java.util.Map;
 @RequestMapping("/flowable/instance")
 @Tag(name = "流程实例管理")
 public class FlowInstanceController {
+    private static final String DEBOUNCE_PREFIX = "bpm:debounce:";
+    private static final long DEBOUNCE_TIME = 3;
 
     @Autowired
     private ISysBaseAPI sysBaseAPI;
-
     @Autowired
     private IFlowInstanceService flowInstanceService;
-
     @Autowired
     private IFlowDefinitionService flowDefinitionService;
+    @Autowired
+    private IFlowBusinessInstanceService flowBusinessInstanceService;
+    @Autowired
+    private RedisUtil redisUtil;
 
     @Operation(summary = "分页查询我发起的流程实例列表")
     @GetMapping("/list")
@@ -77,10 +87,25 @@ public class FlowInstanceController {
         return Result.OK(flowInstanceService.queryListByInstanceId(instanceId));
     }
 
-    ///@Operation(summary = "根据流程定义id启动流程实例")
-    ///@PostMapping("/startBy/{procDefId}")
-    public Result<String> startById(@PathVariable(value = "procDefId") String procDefId, @RequestBody Map<String, Object> variables) {
-        return Result.OK(flowInstanceService.startProcessInstanceById(procDefId, variables));
+    /**
+     * 提交申请 启动流程
+     */
+    @Operation(summary = "提交申请 启动流程。")
+    @RequestMapping(value = "/bizApply", method = RequestMethod.POST)
+    public Result bizApply(@RequestBody @Validated FlowBusinessInstance businessInstance){
+        LoginUser sysUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
+        String key = DEBOUNCE_PREFIX + sysUser.getUsername() + businessInstance.getProcessKey() + businessInstance.getBusinessKey();
+
+        // 检查key
+        if (redisUtil.get(key) != null) {
+            throw new JeecgBootException("操作过于频繁，请稍后再试");
+        }
+
+        // 设置防抖key
+        redisUtil.set(key, "1", DEBOUNCE_TIME);
+
+        flowInstanceService.bizApply(businessInstance);
+        return Result.ok("提交审批成功");
     }
 
     /**

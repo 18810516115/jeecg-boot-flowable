@@ -19,13 +19,16 @@ import org.flowable.engine.repository.ModelQuery;
 import org.flowable.engine.repository.ProcessDefinition;
 import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.task.api.Task;
+import org.jeecg.common.config.TenantContext;
 import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.modules.flowable.dto.FlowProcDefDto;
 import org.jeecg.modules.flowable.entity.FlowForm;
+import org.jeecg.modules.flowable.entity.FlowProcessConfig;
 import org.jeecg.modules.flowable.enums.definition.BpmModelFormTypeEnum;
 import org.jeecg.modules.flowable.enums.definition.BpmModelTypeEnum;
 import org.jeecg.modules.flowable.enums.definition.BpmTaskCandidateStrategyEnum;
 import org.jeecg.modules.flowable.enums.task.BpmReasonEnum;
+import org.jeecg.modules.flowable.mapper.FlowProcessConfigMapper;
 import org.jeecg.modules.flowable.service.IFlowDefinitionService;
 import org.jeecg.modules.flowable.service.IFlowFormService;
 import org.jeecg.modules.flowable.service.IFlowModelService;
@@ -67,6 +70,8 @@ public class FlowModelServiceImpl implements IFlowModelService {
     private RuntimeService runtimeService;
     @Autowired
     private TaskService taskService;
+    @Autowired
+    FlowProcessConfigMapper flowProcessConfigMapper;
 
     @Override
     public Page<Model> getModelList(Integer pageNo, Integer pageSize, String name) {
@@ -223,6 +228,20 @@ public class FlowModelServiceImpl implements IFlowModelService {
         ProcessDefinition definition = processDefinitionService.getProcessDefinition(definitionId);
         model.setDeploymentId(definition.getDeploymentId());
         repositoryService.saveModel(model);
+
+        // 2.4 保存扩展流程至数据库(后续自主增加的表)
+        List<ProcessDefinition> list = repositoryService.createProcessDefinitionQuery().deploymentId(definition.getDeploymentId()).list();
+        for (ProcessDefinition pd : list) {
+            FlowProcessConfig flowProcessConfig = new FlowProcessConfig();
+            flowProcessConfig.setId(pd.getId());
+            flowProcessConfig.setProcessKey(model.getKey());
+            flowProcessConfig.setDeploymentId(definition.getDeploymentId());
+            flowProcessConfig.setDescription(metaInfo.getDescription());
+            flowProcessConfig.setVersion(pd.getVersion());
+            flowProcessConfigMapper.setAllOldByProcessKey(model.getKey());
+            flowProcessConfig.setIsLatest(1);
+            flowProcessConfigMapper.insert(flowProcessConfig);
+        }
     }
 
     private void validateBpmnXml(byte[] bpmnBytes, Integer type) {

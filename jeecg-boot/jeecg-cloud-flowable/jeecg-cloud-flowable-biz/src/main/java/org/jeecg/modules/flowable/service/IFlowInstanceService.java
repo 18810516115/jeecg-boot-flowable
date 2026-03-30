@@ -9,6 +9,7 @@ import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.task.api.Task;
 import org.jeecg.modules.flowable.dto.FlowProcessInstancePageReqDto;
 import org.jeecg.modules.flowable.dto.FlowResultDto;
+import org.jeecg.modules.flowable.entity.FlowBusinessInstance;
 import org.jeecg.modules.flowable.entity.FlowFormBinding;
 import org.jeecg.modules.flowable.vo.FlowTaskVo;
 import org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailReqVO;
@@ -47,13 +48,10 @@ public interface IFlowInstanceService {
     HistoricProcessInstance getHistoricProcessInstanceById(String processInstanceId);
 
     /**
-     * 根据流程定义ID启动流程实例
-     *
-     * @param procDefId 流程定义Id
-     * @param variables 流程变量
-     * @return
+     * 发起业务审批
+     * @param businessInstance
      */
-    String startProcessInstanceById(String procDefId, Map<String, Object> variables);
+    public void bizApply(FlowBusinessInstance businessInstance);
 
     /**
      * 获得流程实例的分页
@@ -63,7 +61,6 @@ public interface IFlowInstanceService {
      * @return 流程实例的分页
      */
     Page<HistoricProcessInstance> getProcessInstancePage(Integer pageNo, Integer pageSize, String userId, @Valid FlowProcessInstancePageReqDto pageReqVO);
-
 
     /**
      * 获得历史的流程实例

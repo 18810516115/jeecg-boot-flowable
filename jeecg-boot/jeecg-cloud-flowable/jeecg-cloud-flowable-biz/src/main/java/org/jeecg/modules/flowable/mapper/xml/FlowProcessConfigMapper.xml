@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.flowable.mapper.FlowProcessConfigMapper">
+
+    <update id="setAllOldByProcessKey" parameterType="java.lang.String">
+        update flow_process_config set is_latest = 0
+        where process_key = #{processKey}
+    </update>
+
+    <select id="setByProcessKeyAndStatusAndLatest" resultType="org.jeecg.modules.flowable.entity.FlowProcessConfig">
+        select * from flow_process_config
+        where process_key = #{processKey} and status = #{status} and is_latest = #{latest} limit 1  <!-- oracle 用and rownum = 1 mysql用limit 1-->
+    </select>
+
+</mapper>

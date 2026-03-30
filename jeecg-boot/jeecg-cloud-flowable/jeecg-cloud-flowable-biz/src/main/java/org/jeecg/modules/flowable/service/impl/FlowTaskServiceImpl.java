@@ -52,11 +52,12 @@ import org.jeecg.common.system.vo.LoginUser;
 import org.jeecg.common.util.UUIDGenerator;
 import org.jeecg.modules.flowable.convert.BpmTaskConvert;
 import org.jeecg.modules.flowable.entity.FlowForm;
+import org.jeecg.modules.flowable.entity.FlowFormBinding;
 import org.jeecg.modules.flowable.enums.FlowVariableConstants;
 import org.jeecg.modules.flowable.enums.task.BpmReasonEnum;
 import org.jeecg.modules.flowable.enums.task.BpmTaskSignTypeEnum;
 import org.jeecg.modules.flowable.enums.task.BpmTaskStatusEnum;
-import org.jeecg.modules.flowable.mapper.FlowDeployFormMapper;
+import org.jeecg.modules.flowable.mapper.FlowFormBindingMapper;
 import org.jeecg.modules.flowable.mapper.FlowFormMapper;
 import org.jeecg.modules.flowable.utils.*;
 import org.jeecg.common.util.SpringContextUtils;
@@ -93,18 +94,14 @@ import static org.jeecg.modules.flowable.utils.CollectionUtils.*;
 public class FlowTaskServiceImpl extends FlowServiceFactory implements IFlowTaskService {
     @Autowired
     private ISysBaseAPI sysBaseAPI; // 注入系统基础API
-
     @Autowired
     private FlowableAPI flowSystemService;
-
     @Autowired
     private RedisUtils redisUtils;
-
-    @Autowired
-    private FlowDeployFormMapper flowDeployFormMapper;
-
     @Autowired
     private FlowFormMapper flowFormMapper;
+    @Autowired
+    FlowFormBindingMapper flowFormBindingMapper;
 
     /**
      * 所有流程任务
@@ -1081,11 +1078,11 @@ public class FlowTaskServiceImpl extends FlowServiceFactory implements IFlowTask
         }
         // 第一次申请获取初始化表单
         if (StringUtils.isNotBlank(deployId)) {
-            FlowForm formForm = flowDeployFormMapper.selectFlowDeployFormByDeployId(deployId);
-            if (Objects.isNull(formForm)) {
+            FlowFormBinding formFormBinding = flowFormBindingMapper.selectFlowFormBindingByDeployId(deployId);
+            if (Objects.isNull(formFormBinding)) {
                 throw new JeecgBootException("请先配置流程表单");
             }
-            map.put("formData", JSONObject.parseObject(formForm.getTablePath()));
+            map.put("formData", JSONObject.parseObject(formFormBinding.getFormRoute()));
         }
         return map;
     }
@@ -1341,12 +1338,12 @@ public class FlowTaskServiceImpl extends FlowServiceFactory implements IFlowTask
     public String flowFormData(String deployId) {
         // 第一次申请获取初始化表单
         if (StringUtils.isNotBlank(deployId)) {
-            FlowForm flowForm = flowDeployFormMapper.selectFlowDeployFormByDeployId(deployId);
-            if (Objects.isNull(flowForm)) {
+            FlowFormBinding flowFormBinding = flowFormBindingMapper.selectFlowFormBindingByDeployId(deployId);
+            if (Objects.isNull(flowFormBinding)) {
                 throw new JeecgBootException("请先配置流程表单!");
             }
 
-            return flowForm.getTablePath();
+            return flowFormBinding.getFormRoute();
         } else {
             throw new JeecgBootException("参数错误!");
         }

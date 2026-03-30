@@ -27,7 +27,7 @@ public class FlowProcDefDto implements Serializable {
     private String name;
 
     @Schema(description = "流程key")
-    private String flowKey;
+    private String processKey;
 
     @Schema(description = "流程分类")
     private String category;
@@ -49,6 +49,9 @@ public class FlowProcDefDto implements Serializable {
 
     @Schema(description = "版本")
     private int version;
+
+    @Schema(description = "是否最新版")
+    private Boolean latest;
 
     @Schema(description = "部署ID")
     private String deploymentId;

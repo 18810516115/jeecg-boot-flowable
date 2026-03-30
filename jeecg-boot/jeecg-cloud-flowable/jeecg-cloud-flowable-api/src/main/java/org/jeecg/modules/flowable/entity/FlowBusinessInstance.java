@@ -2,8 +2,6 @@ package org.jeecg.modules.flowable.entity;
 
 import java.util.Date;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,10 +18,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 @TableName("flow_business_instance")
 @Schema(description = "流程业务关联")
 public class FlowBusinessInstance extends JeecgEntity {
-
-//    @TableId(type = IdType.ASSIGN_UUID)
-//    @Schema(description = "ID")
-//    private String id;
 
     @Schema(description = "流程实例ID（草稿状态时可为空）")
     private String processInstanceId;

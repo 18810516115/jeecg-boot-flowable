@@ -11,6 +11,7 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang.StringUtils;
 import org.apache.shiro.SecurityUtils;
 import org.flowable.bpmn.constants.BpmnXMLConstants;
 import org.flowable.bpmn.model.*;
@@ -25,20 +26,29 @@ import org.flowable.task.api.Task;
 import org.flowable.task.api.history.HistoricTaskInstance;
 import org.jeecg.common.api.vo.flowable.SysDeptVo;
 import org.jeecg.common.api.vo.flowable.SysUserVo;
+import org.jeecg.common.constant.enums.SysAnnmentTypeEnum;
 import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.common.system.api.ISysBaseAPI;
+import org.jeecg.common.system.vo.DictModel;
 import org.jeecg.common.system.vo.LoginUser;
+import org.jeecg.common.util.UUIDGenerator;
+import org.jeecg.modules.flowable.constants.ActivitiConstant;
 import org.jeecg.modules.flowable.constants.BpmnModelConstants;
 import org.jeecg.modules.flowable.convert.BpmProcessInstanceConvert;
 import org.jeecg.modules.flowable.dto.FlowProcessInstancePageReqDto;
 import org.jeecg.modules.flowable.dto.FlowStartDeptRespDTO;
 import org.jeecg.modules.flowable.dto.FlowStartUserRespDTO;
+import org.jeecg.modules.flowable.entity.FlowBusinessInstance;
+import org.jeecg.modules.flowable.entity.FlowProcessConfig;
 import org.jeecg.modules.flowable.enums.FlowVariableConstants;
 import org.jeecg.modules.flowable.enums.definition.BpmSimpleModelNodeTypeEnum;
 import org.jeecg.modules.flowable.enums.task.BpmProcessInstanceStatusEnum;
 import org.jeecg.modules.flowable.enums.task.BpmReasonEnum;
 import org.jeecg.modules.flowable.enums.task.BpmTaskStatusEnum;
 import org.jeecg.modules.flowable.fatory.FlowServiceFactory;
+import org.jeecg.modules.flowable.mapper.FlowBusinessInstanceMapper;
+import org.jeecg.modules.flowable.mapper.FlowProcessConfigMapper;
+import org.jeecg.modules.flowable.service.IFlowDefinitionService;
 import org.jeecg.modules.flowable.service.IFlowInstanceService;
 import org.jeecg.modules.flowable.service.IFlowTaskService;
 import org.jeecg.modules.flowable.utils.*;
@@ -49,6 +59,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
+import java.util.stream.Collectors;
+
 import org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailRespVO.ActivityNodeTask;
 
 import static java.util.Arrays.asList;
@@ -71,9 +83,14 @@ import static org.jeecg.modules.flowable.vo.instance.BpmApprovalDetailRespVO.Act
 public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlowInstanceService {
     @Autowired
     private IFlowTaskService flowTaskService;
-
+    @Autowired
+    FlowProcessConfigMapper flowProcessConfigMapper;
+    @Autowired
+    FlowBusinessInstanceMapper flowBusinessInstanceMapper;
     @Autowired
     private ISysBaseAPI sysBaseAPI;
+    @Autowired
+    private IFlowDefinitionService flowDefinitionService;
 
     @Override
     public List<Task> queryListByInstanceId(String instanceId) {
@@ -136,27 +153,55 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         return historicProcessInstance;
     }
 
-    /**
-     * 根据流程定义ID启动流程实例
-     *
-     * @param procDefId 流程定义Id
-     * @param variables 流程变量
-     * @return
-     */
     @Override
-    public String startProcessInstanceById(String procDefId, Map<String, Object> variables) {
-        try {
-            // 设置流程发起人Id到流程中
-            LoginUser sysUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
-            variables.put("initiator", sysUser.getId());
-            variables.put("_FLOWABLE_SKIP_EXPRESSION_ENABLED", true);
-            runtimeService.startProcessInstanceById(procDefId, variables);
-            return "流程启动成功";
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new JeecgBootException("流程启动错误");
+    @Transactional
+    public void bizApply(FlowBusinessInstance businessInstance){
+        //业务数据是否存在没结束的流程
+        FlowBusinessInstance existBusiness = flowBusinessInstanceMapper.selectByProcessInstanceTableIdAndNameAndStatus(businessInstance.getBusinessKey(), businessInstance.getTableName(), ActivitiConstant.STATUS_FINISH);
+
+        boolean create = true;
+        if(existBusiness != null){
+            //存在待提交或已取消的流程
+            if(ActivitiConstant.RESULT_TO_SUBMIT.equals(existBusiness.getProcessStatus()) || ActivitiConstant.STATUS_CANCELED.equals(existBusiness.getProcessStatus())){
+                //查询最新的流程配置数据，发起这条
+                FlowProcessConfig process = flowProcessConfigMapper.setByProcessKeyAndStatusAndLatest(businessInstance.getProcessKey(), 1, 1);
+
+                if(process != null && !process.getId().equals(existBusiness.getProcessDefId())){
+                    businessInstance.setProcessDefId(process.getId());
+                }
+
+                businessInstance = existBusiness;
+                create = false;
+            }else{
+                throw new JeecgBootException("该业务单据已经在审批中，请勿重复申请");
+            }
         }
-    }
+        LoginUser sysUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
+        String username = sysUser.getUsername();
+        businessInstance.setInitiator(username);
+
+        if(create){
+            businessInstance.setId(UUIDGenerator.generate());
+            flowBusinessInstanceMapper.insert(businessInstance);
+        }
+
+        //启动流程
+//        Map<String, Object> variables = startProcess(businessInstance);
+//        String deployId = flowDeployForm.getDeployId();
+//        ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
+//                .parentDeploymentId(deployId).latestVersion().singleResult();
+//
+//        flowDefinitionService.startProcessInstanceById(processDefinition.getId(), variables);
+//
+//        businessInstance.setProcessInstanceId(processInstanceId);
+//        businessInstance.setApprovalStatus(ActivitiConstant.STATUS_DEALING);
+//        businessInstance.setProcessStatus(ActivitiConstant.RESULT_DEALING);
+//        businessInstance.setStartTime(new Date());
+//        flowBusinessInstanceMapper.updateById(businessInstance);
+
+        //回调，设置业务表状态变为审批中
+        //this.bizPostProcess(businessInstance.getProcessKey(), businessInstance.getTableName(), businessInstance.getTableId(), COMMON_AUDIT_STATUS_1);
+    };
 
     @Override
     public Page<HistoricProcessInstance> getProcessInstancePage(Integer pageNo, Integer pageSize, String userId, FlowProcessInstancePageReqDto pageReqVO) {
@@ -263,4 +308,26 @@ public class FlowInstanceServiceImpl extends FlowServiceFactory implements IFlow
         updateProcessInstanceCancel(cancelReqVO.getId(), BpmReasonEnum.CANCEL_PROCESS_INSTANCE_BY_ADMIN.format(user.getNickname(), cancelReqVO.getReason()));
     }
 
+    private Map<String, Object> startProcess(FlowBusinessInstance businessInstance) {
+        LoginUser loginUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
+
+        // 启动流程用户
+        identityService.setAuthenticatedUserId(loginUser.getUsername());
+        // 启动流程 需传入业务表id变量
+        Map<String, Object> params = new HashMap<>();
+        params.put("tableId", businessInstance.getBusinessKey());
+        FlowBusinessInstance act = flowBusinessInstanceMapper.selectById(businessInstance.getId());
+        String tableName = act.getTableName();
+        String tableId = act.getBusinessKey();
+        if (StrUtil.isBlank(tableId) || StrUtil.isBlank(tableName)){
+            throw new JeecgBootException("没有业务表单数据");
+        }
+        //表单数据写入
+        Map<String, Object> businessData = flowBusinessInstanceMapper.getBusinessData(tableId, tableName);
+        for (String key : businessData.keySet()) {
+            params.put(key,businessData.get(key));
+        }
+
+        return params;
+    }
 }
